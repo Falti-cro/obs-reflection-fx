@@ -133,9 +133,11 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 		static_cast<uint32_t>(std::ceil(source_height * filter->reflection_length));
 
 	if (!filter->source_texrender) {
-		filter->source_texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);	}
+		filter->source_texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+	}
 	if (!filter->output_texrender) {
-		filter->output_texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);	}
+		filter->output_texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+	}
 	if (!filter->source_texrender || !filter->output_texrender) {
 		obs_source_skip_video_filter(filter->context);
 		return;
