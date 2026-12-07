@@ -2,11 +2,11 @@ uniform texture2d image;
 uniform float4x4 ViewProj;
 
 uniform int reflection_type;
+uniform float reflection_position;
 uniform float reflection_opacity;
 uniform float reflection_length;
 uniform float fade_curve;
 uniform float surface_perspective;
-uniform float source_height_ratio;
 
 sampler_state linear_clamp {
 	Filter = Linear;
@@ -14,52 +14,54 @@ sampler_state linear_clamp {
 	AddressV = Clamp;
 };
 
-struct VertInOut {
+struct VertData {
 	float4 pos : POSITION;
 	float2 uv : TEXCOORD0;
 };
 
-VertInOut VSDefault(VertInOut vert_in)
+VertData VSDefault(VertData vert_in)
 {
-	VertInOut vert_out;
+	VertData vert_out;
 	vert_out.pos = mul(float4(vert_in.pos.xyz, 1.0), ViewProj);
 	vert_out.uv = vert_in.uv;
 	return vert_out;
 }
 
-float4 PSReflection(VertInOut vert_in) : TARGET
+float4 PSReflection(VertData frag_in) : TARGET
 {
-	float2 output_uv = vert_in.uv;
-	float4 result = float4(0.0, 0.0, 0.0, 0.0);
+	float2 uv = frag_in.uv;
+	float4 original = image.Sample(linear_clamp, uv);
+	float4 result = original;
 
-	// The upper part of the enlarged output is the untouched source image.
-	if (output_uv.y <= source_height_ratio) {
-		float2 source_uv = float2(output_uv.x, output_uv.y / source_height_ratio);
-		return image.Sample(linear_clamp, source_uv);
-	}
+	float distance_from_mirror = uv.y - reflection_position;
+	if (distance_from_mirror > 0.0 &&
+	    distance_from_mirror <= reflection_length &&
+	    reflection_opacity > 0.0) {
+		float progress = saturate(distance_from_mirror / reflection_length);
+		float source_distance = distance_from_mirror;
 
-	// The lower part is the reflection, rendered on the added canvas.
-	float progress = saturate((output_uv.y - source_height_ratio) /
-				  max(1.0 - source_height_ratio, 0.0001));
-	float source_distance = progress * reflection_length;
-	if (reflection_type == 1)
-		source_distance *= 1.0 + surface_perspective * progress;
+		if (reflection_type == 1)
+			source_distance *= 1.0 + surface_perspective * progress;
 
-	float source_y = 1.0 - source_distance;
-	if (source_y >= 0.0 && source_y <= 1.0 && reflection_opacity > 0.0) {
-		float2 reflection_uv = float2(output_uv.x, source_y);
-		float4 reflection = image.Sample(linear_clamp, reflection_uv);
-		float fade = pow(saturate(1.0 - progress), fade_curve);
-		float alpha = reflection.a * reflection_opacity * fade;
-		result = float4(reflection.rgb, alpha);
+		float source_y = reflection_position - source_distance;
+		if (source_y >= 0.0 && source_y <= 1.0) {
+			float2 reflection_uv = float2(uv.x, source_y);
+			float4 reflection = image.Sample(linear_clamp, reflection_uv);
+
+			float fade = pow(saturate(1.0 - progress), fade_curve);
+			float reflection_alpha = reflection_opacity * fade;
+
+			// Composite the reflected pixels behind the original source.
+			reflection.rgb *= reflection_alpha;
+			reflection.a *= reflection_alpha;
+
+			float behind_original = 1.0 - original.a;
+			result.rgb = original.rgb + reflection.rgb * behind_original;
+			result.a = original.a + reflection.a * behind_original;
+		}
 	}
 
 	return result;
-}
-
-float4 PSOutput(VertInOut vert_in) : TARGET
-{
-	return image.Sample(linear_clamp, vert_in.uv);
 }
 
 technique Draw
@@ -67,15 +69,6 @@ technique Draw
 	pass
 	{
 		vertex_shader = VSDefault(vert_in);
-		pixel_shader = PSReflection(vert_in);
-	}
-}
-
-technique DrawOutput
-{
-	pass
-	{
-		vertex_shader = VSDefault(vert_in);
-		pixel_shader = PSOutput(vert_in);
+		pixel_shader = PSReflection(frag_in);
 	}
 }
