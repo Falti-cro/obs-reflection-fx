@@ -147,13 +147,16 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	if (!filter->output_texrender)
 		filter->output_texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
 
+	vec4 clear_color;
+	vec4_zero(&clear_color);
+
 	// First capture the source at its native dimensions. No scaling or
 	// enlargement is applied to the original image.
 	if (!gs_texrender_begin(filter->source_texrender, width, source_height)) {
 		obs_source_skip_video_filter(filter->context);
 		return;
 	}
-	gs_clear(GS_CLEAR_COLOR, nullptr, 0.0f, 0);
+	gs_clear(GS_CLEAR_COLOR, &clear_color, 0.0f, 0);
 	gs_ortho(0.0f, static_cast<float>(width), 0.0f,
 		 static_cast<float>(source_height), -100.0f, 100.0f);
 	obs_source_video_render(target);
@@ -164,7 +167,7 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 		obs_source_skip_video_filter(filter->context);
 		return;
 	}
-	gs_clear(GS_CLEAR_COLOR, nullptr, 0.0f, 0);
+	gs_clear(GS_CLEAR_COLOR, &clear_color, 0.0f, 0);
 	gs_ortho(0.0f, static_cast<float>(width), 0.0f,
 		 static_cast<float>(output_height), -100.0f, 100.0f);
 
