@@ -21,11 +21,11 @@ jobs:
       - name: Checkout plugin
         uses: actions/checkout@v5
 
-      # OBS 28.1.2 and its recursive submodules are immutable. Keep the
-      # complete checkout so later runs do not clone the SDK again.
-      - name: Restore OBS source checkout cache
+      # Match the OBS-SVG-Image pipeline: restore and save the immutable
+      # OBS source checkout independently, immediately after a cache miss.
+      - name: Restore OBS 28 source checkout
         id: obs-source-cache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: obs-sdk
           key: obs28-source-28.1.2-windows-2022-v1
@@ -39,17 +39,25 @@ jobs:
           path: obs-sdk
           submodules: recursive
 
-      # The OBS build and its downloaded dependencies are the expensive part.
-      # This cache key intentionally changes only when we decide to refresh
-      # the pinned SDK/toolchain cache.
-      - name: Restore OBS SDK build and dependency cache
+      - name: Save OBS source checkout cache
+        if: steps.obs-source-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: obs-sdk
+          key: obs28-source-28.1.2-windows-2022-v1
+
+      # Keep the expensive SDK build tree and downloaded/prepared Windows
+      # dependencies in a separate cache, reusable across plugin revisions.
+      - name: Restore OBS SDK build and Windows dependencies
         id: obs-sdk-cache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: |
             obs-sdk/build64
             obs-build-dependencies
-          key: obs28-windows-2022-msvc-28.1.2-v1
+          key: obs28-windows-2022-msvc-sdk-v1
+          restore-keys: |
+            obs28-windows-2022-msvc-sdk-
 
       - name: Build OBS 28.1.2 SDK
         if: steps.obs-sdk-cache.outputs.cache-hit != 'true'
@@ -62,11 +70,20 @@ jobs:
           ./CI/build-windows.ps1 -BuildArch x64 -BuildConfiguration Release
           cmake --install build64 --config Release
 
-      # Keep the plugin's own CMake build directory too. A changed plugin
-      # source restores the previous build tree and recompiles only what changed.
+      - name: Save OBS SDK build and dependency cache
+        if: steps.obs-sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            obs-sdk/build64
+            obs-build-dependencies
+          key: obs28-windows-2022-msvc-sdk-v1
+
+      # Restore the previous plugin CMake build tree. On a source change,
+      # restore-keys gives us the previous tree and CMake rebuilds changed files.
       - name: Restore incremental plugin build cache
         id: plugin-cache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: build-plugin
           key: obs28-reflection-plugin-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
@@ -81,6 +98,13 @@ jobs:
 
       - name: Build plugin
         run: cmake --build build-plugin --config Release
+
+      - name: Save incremental plugin build cache
+        if: steps.plugin-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: build-plugin
+          key: obs28-reflection-plugin-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
 
       - name: Stage complete OBS plugin package
         shell: pwsh
