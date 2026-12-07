@@ -194,6 +194,10 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	gs_effect_set_float(filter->source_height_ratio,
 		static_cast<float>(source_height) / static_cast<float>(output_height));
 
+	// Bind the captured source explicitly to the shader's image parameter.
+	gs_effect_set_texture(filter->image,
+			      gs_texrender_get_texture(filter->source_texrender));
+
 	bool drew = false;
 	while (gs_effect_loop(filter->effect, "Draw")) {
 		drew = true;
@@ -203,6 +207,10 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	if (!drew)
 		blog(LOG_ERROR, "[Reflection] Technique 'Draw' produced no pass");
 	gs_texrender_end(filter->output_texrender);
+
+	// Bind the completed composite for the output pass.
+	gs_effect_set_texture(filter->image,
+			      gs_texrender_get_texture(filter->output_texrender));
 
 	// Present the enlarged result to OBS at its expanded dimensions.
 	drew = false;
