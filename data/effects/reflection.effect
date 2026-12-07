@@ -7,6 +7,7 @@ uniform float reflection_opacity;
 uniform float reflection_length;
 uniform float fade_curve;
 uniform float surface_perspective;
+uniform float source_height_ratio;
 
 sampler_state linear_clamp {
 	Filter = Linear;
@@ -29,37 +30,30 @@ VertData VSDefault(VertData vert_in)
 
 float4 PSReflection(VertData frag_in) : TARGET
 {
-	float2 uv = frag_in.uv;
-	float4 original = image.Sample(linear_clamp, uv);
-	float4 result = original;
+	float2 output_uv = frag_in.uv;
 
-	float distance_from_mirror = uv.y - reflection_position;
-	if (distance_from_mirror > 0.0 &&
-	    distance_from_mirror <= reflection_length &&
-	    reflection_opacity > 0.0) {
-		float progress = saturate(distance_from_mirror / reflection_length);
-		float source_distance = distance_from_mirror;
-
-		if (reflection_type == 1)
-			source_distance *= 1.0 + surface_perspective * progress;
-
-		float source_y = reflection_position - source_distance;
-		if (source_y >= 0.0 && source_y <= 1.0) {
-			float2 reflection_uv = float2(uv.x, source_y);
-			float4 reflection = image.Sample(linear_clamp, reflection_uv);
-
-			float fade = pow(saturate(1.0 - progress), fade_curve);
-			float reflection_alpha = reflection_opacity * fade;
-
-			// The reflection occupies the lower part of the source image.
-			// Blend it over that region even when the input image is fully opaque.
-			result.rgb = lerp(original.rgb, reflection.rgb,
-					  saturate(reflection_alpha));
-			result.a = original.a;
-		}
+	// Keep the original image unchanged in the upper part of the enlarged source.
+	if (output_uv.y <= source_height_ratio) {
+		float2 source_uv = float2(output_uv.x, output_uv.y / source_height_ratio);
+		return image.Sample(linear_clamp, source_uv);
 	}
 
-	return result;
+	// The added lower area contains only the reflected image.
+	float progress = saturate((output_uv.y - source_height_ratio) /
+				  max(1.0 - source_height_ratio, 0.0001));
+	float source_distance = progress * reflection_length;
+	if (reflection_type == 1)
+		source_distance *= 1.0 + surface_perspective * progress;
+
+	float source_y = reflection_position - source_distance;
+	if (source_y < 0.0 || source_y > 1.0 || reflection_opacity <= 0.0)
+		return float4(0.0, 0.0, 0.0, 0.0);
+
+	float2 reflection_uv = float2(output_uv.x, source_y);
+	float4 reflection = image.Sample(linear_clamp, reflection_uv);
+	float fade = pow(saturate(1.0 - progress), fade_curve);
+	float alpha = reflection.a * reflection_opacity * fade;
+	return float4(reflection.rgb, alpha);
 }
 
 technique Draw
