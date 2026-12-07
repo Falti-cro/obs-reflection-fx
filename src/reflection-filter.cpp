@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cinttypes>
 
 #define SETTING_TYPE "reflection_type"
 #define SETTING_OPACITY "reflection_opacity"
@@ -27,6 +28,8 @@ struct reflection_filter_data {
 	gs_eparam_t *fade_curve = nullptr;
 	gs_eparam_t *perspective = nullptr;
 	gs_eparam_t *source_height_ratio = nullptr;
+	bool params_valid = false;
+	uint64_t render_count = 0;
 
 	int reflection_mode = static_cast<int>(reflection_type::Simple);
 	float reflection_opacity = 0.45f;
@@ -89,6 +92,14 @@ static void *reflection_filter_create(obs_data_t *settings, obs_source_t *source
 	filter->fade_curve = gs_effect_get_param_by_name(filter->effect, "fade_curve");
 	filter->perspective = gs_effect_get_param_by_name(filter->effect, "surface_perspective");
 	filter->source_height_ratio = gs_effect_get_param_by_name(filter->effect, "source_height_ratio");
+	filter->params_valid = filter->image && filter->type && filter->opacity &&
+		filter->length && filter->fade_curve && filter->perspective &&
+		filter->source_height_ratio;
+
+	blog(LOG_INFO, "[Reflection] Effect params: image=%p type=%p opacity=%p length=%p fade=%p perspective=%p height_ratio=%p valid=%d",
+	     (void *)filter->image, (void *)filter->type, (void *)filter->opacity,
+	     (void *)filter->length, (void *)filter->fade_curve, (void *)filter->perspective,
+	     (void *)filter->source_height_ratio, filter->params_valid ? 1 : 0);
 
 	reflection_filter_update(filter, settings);
 	return filter;
@@ -117,7 +128,7 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	auto *filter = static_cast<reflection_filter_data *>(data);
 	obs_source_t *target = obs_filter_get_target(filter->context);
 
-	if (!target || !filter->effect) {
+	if (!target || !filter->effect || !filter->params_valid) {
 		obs_source_skip_video_filter(filter->context);
 		return;
 	}
@@ -131,6 +142,12 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 
 	const uint32_t output_height = source_height +
 		static_cast<uint32_t>(std::ceil(source_height * filter->reflection_length));
+	++filter->render_count;
+	if (filter->render_count <= 5 || filter->render_count % 300 == 0)
+		blog(LOG_INFO, "[Reflection] Render #%" PRIu64 " target='%s' src=%ux%u out=%ux%u mode=%d opacity=%.3f length=%.3f",
+		     filter->render_count, obs_source_get_name(target), width, source_height,
+		     width, output_height, filter->reflection_mode, filter->reflection_opacity,
+		     filter->reflection_length);
 
 	if (!filter->source_texrender) {
 		filter->source_texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
@@ -149,6 +166,7 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	// First capture the source at its native dimensions. No scaling or
 	// enlargement is applied to the original image.
 	if (!gs_texrender_begin(filter->source_texrender, width, source_height)) {
+		blog(LOG_ERROR, "[Reflection] source_texrender_begin failed (%ux%u)", width, source_height);
 		obs_source_skip_video_filter(filter->context);
 		return;
 	}
@@ -160,6 +178,7 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 
 	// Render the composite into a genuinely larger transparent texture.
 	if (!gs_texrender_begin(filter->output_texrender, width, output_height)) {
+		blog(LOG_ERROR, "[Reflection] output_texrender_begin failed (%ux%u)", width, output_height);
 		obs_source_skip_video_filter(filter->context);
 		return;
 	}
@@ -167,8 +186,6 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	gs_ortho(0.0f, static_cast<float>(width), 0.0f,
 		 static_cast<float>(output_height), -100.0f, 100.0f);
 
-	gs_effect_set_texture(filter->image,
-		gs_texrender_get_texture(filter->source_texrender));
 	gs_effect_set_int(filter->type, filter->reflection_mode);
 	gs_effect_set_float(filter->opacity, filter->reflection_opacity);
 	gs_effect_set_float(filter->length, filter->reflection_length);
@@ -177,17 +194,25 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	gs_effect_set_float(filter->source_height_ratio,
 		static_cast<float>(source_height) / static_cast<float>(output_height));
 
-	while (gs_effect_loop(filter->effect, "Draw"))
+	bool drew = false;
+	while (gs_effect_loop(filter->effect, "Draw")) {
+		drew = true;
 		gs_draw_sprite(gs_texrender_get_texture(filter->source_texrender),
 			       0, width, output_height);
+	}
+	if (!drew)
+		blog(LOG_ERROR, "[Reflection] Technique 'Draw' produced no pass");
 	gs_texrender_end(filter->output_texrender);
 
 	// Present the enlarged result to OBS at its expanded dimensions.
-	gs_effect_set_texture(filter->image,
-		gs_texrender_get_texture(filter->output_texrender));
-	while (gs_effect_loop(filter->effect, "DrawOutput"))
+	drew = false;
+	while (gs_effect_loop(filter->effect, "DrawOutput")) {
+		drew = true;
 		gs_draw_sprite(gs_texrender_get_texture(filter->output_texrender),
 			       0, width, output_height);
+	}
+	if (!drew)
+		blog(LOG_ERROR, "[Reflection] Technique 'DrawOutput' produced no pass");
 }
 
 static uint32_t reflection_filter_width(void *data)
