@@ -27,8 +27,9 @@ VertInOut VSDefault(VertInOut vert_in)
 	return vert_out;
 }
 
-float4 PSReflection(float2 uv : TEXCOORD0) : TARGET
+float4 PSReflection(VertInOut vert_in) : TARGET
 {
+	float2 uv = vert_in.uv;
 	float4 original = image.Sample(linear_clamp, uv);
 	float4 result = original;
 
@@ -70,6 +71,6 @@ technique Draw
 	pass
 	{
 		vertex_shader = VSDefault(vert_in);
-		pixel_shader = PSReflection(uv);
+		pixel_shader = PSReflection(vert_in);
 	}
 }
