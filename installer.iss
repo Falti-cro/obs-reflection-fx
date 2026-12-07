@@ -81,8 +81,7 @@ begin
     if not IsOBSInstallDir(WizardDirValue) then
     begin
       MsgBox(
-        'The selected folder does not look like an OBS Studio installation.' +
-        #13#10 + #13#10 +
+        'The selected folder does not look like an OBS Studio installation.' + #13#10 + #13#10 +
         'Select the OBS folder containing bin\64bit\obs64.exe.',
         mbError, MB_OK);
       Result := False;
