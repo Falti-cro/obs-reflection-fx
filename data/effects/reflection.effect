@@ -52,14 +52,13 @@ float4 PSReflection(VertInOut vert_in) : TARGET
 			float fade = pow(saturate(1.0 - progress), fade_curve);
 			float reflection_alpha = reflection_opacity * fade;
 
-			// OBS filter textures use premultiplied-alpha blending.
-			// Composite the reflected pixels behind the original source.
-			reflection.rgb *= reflection_alpha;
-			reflection.a *= reflection_alpha;
-
-			float behind_original = 1.0 - original.a;
-			result.rgb = original.rgb + reflection.rgb * behind_original;
-			result.a = original.a + reflection.a * behind_original;
+			// A filter cannot enlarge its source bounds. Render the
+			// reflection into the region below the mirror line by blending
+			// it over the original lower region. This also works for fully
+			// opaque input images.
+			result.rgb = lerp(original.rgb, reflection.rgb,
+					  saturate(reflection_alpha));
+			result.a = original.a;
 		}
 	}
 
