@@ -29,7 +29,7 @@ struct reflection_filter_data {
 	gs_eparam_t *source_height_ratio = nullptr;
 
 	int reflection_mode = static_cast<int>(reflection_type::Simple);
-	float reflection_position = 0.50f;
+	float reflection_position = 1.0f;
 	float reflection_opacity = 0.45f;
 	float reflection_length = 0.50f;
 	float reflection_fade_curve = 1.0f;
@@ -198,7 +198,7 @@ static obs_properties_t *reflection_filter_properties(void *)
 static void reflection_filter_defaults(obs_data_t *settings)
 {
 	obs_data_set_default_int(settings, SETTING_TYPE, 0);
-	obs_data_set_default_double(settings, SETTING_POSITION, 0.50);
+	obs_data_set_default_double(settings, SETTING_POSITION, 1.0);
 	obs_data_set_default_double(settings, SETTING_OPACITY, 0.45);
 	obs_data_set_default_double(settings, SETTING_LENGTH, 0.50);
 	obs_data_set_default_double(settings, SETTING_FADE_CURVE, 1.0);
