@@ -1,4 +1,5 @@
 uniform texture2d image;
+uniform float4x4 ViewProj;
 
 uniform int reflection_type;
 uniform float reflection_position;
