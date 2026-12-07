@@ -1,0 +1,193 @@
+#include <obs-module.h>
+
+#include <algorithm>
+#include <cmath>
+
+#define SETTING_TYPE "reflection_type"
+#define SETTING_POSITION "reflection_position"
+#define SETTING_OPACITY "reflection_opacity"
+#define SETTING_LENGTH "reflection_length"
+#define SETTING_FADE_CURVE "fade_curve"
+#define SETTING_PERSPECTIVE "surface_perspective"
+
+enum class reflection_type : int {
+	Simple = 0,
+	Surface = 1,
+};
+
+struct reflection_filter_data {
+	obs_source_t *context = nullptr;
+	gs_effect_t *effect = nullptr;
+
+	gs_eparam_t *image = nullptr;
+	gs_eparam_t *type = nullptr;
+	gs_eparam_t *position = nullptr;
+	gs_eparam_t *opacity = nullptr;
+	gs_eparam_t *length = nullptr;
+	gs_eparam_t *fade_curve = nullptr;
+	gs_eparam_t *perspective = nullptr;
+
+	int reflection_mode = static_cast<int>(reflection_type::Simple);
+	float reflection_position = 0.50f;
+	float reflection_opacity = 0.45f;
+	float reflection_length = 0.50f;
+	float reflection_fade_curve = 1.0f;
+	float surface_perspective = 0.35f;
+};
+
+static inline float clamp_float(double value, float minimum, float maximum)
+{
+	return static_cast<float>(std::clamp(value, static_cast<double>(minimum),
+					     static_cast<double>(maximum)));
+}
+
+static const char *reflection_filter_name(void *)
+{
+	return obs_module_text("ReflectionFilter");
+}
+
+static void reflection_filter_update(void *data, obs_data_t *settings)
+{
+	auto *filter = static_cast<reflection_filter_data *>(data);
+
+	filter->reflection_mode = static_cast<int>(
+		std::clamp<int64_t>(obs_data_get_int(settings, SETTING_TYPE), 0, 1));
+	filter->reflection_position = clamp_float(
+		obs_data_get_double(settings, SETTING_POSITION), 0.0f, 1.0f);
+	filter->reflection_opacity = clamp_float(
+		obs_data_get_double(settings, SETTING_OPACITY), 0.0f, 1.0f);
+	filter->reflection_length = clamp_float(
+		obs_data_get_double(settings, SETTING_LENGTH), 0.01f, 1.0f);
+	filter->reflection_fade_curve = clamp_float(
+		obs_data_get_double(settings, SETTING_FADE_CURVE), 0.1f, 4.0f);
+	filter->surface_perspective = clamp_float(
+		obs_data_get_double(settings, SETTING_PERSPECTIVE), 0.0f, 2.0f);
+}
+
+static void *reflection_filter_create(obs_data_t *settings, obs_source_t *source)
+{
+	auto *filter = new reflection_filter_data();
+	filter->context = source;
+
+	char *effect_path = obs_module_file("effects/reflection.effect");
+	char *error_string = nullptr;
+
+	obs_enter_graphics();
+	filter->effect = gs_effect_create_from_file(effect_path, &error_string);
+	obs_leave_graphics();
+
+	bfree(effect_path);
+
+	if (!filter->effect) {
+		blog(LOG_ERROR, "[OBS-Reflection-Filter] Could not load reflection.effect: %s",
+		     error_string ? error_string : "unknown error");
+		bfree(error_string);
+		delete filter;
+		return nullptr;
+	}
+
+	bfree(error_string);
+
+	filter->image = gs_effect_get_param_by_name(filter->effect, "image");
+	filter->type = gs_effect_get_param_by_name(filter->effect, "reflection_type");
+	filter->position = gs_effect_get_param_by_name(filter->effect, "reflection_position");
+	filter->opacity = gs_effect_get_param_by_name(filter->effect, "reflection_opacity");
+	filter->length = gs_effect_get_param_by_name(filter->effect, "reflection_length");
+	filter->fade_curve = gs_effect_get_param_by_name(filter->effect, "fade_curve");
+	filter->perspective = gs_effect_get_param_by_name(filter->effect, "surface_perspective");
+
+	reflection_filter_update(filter, settings);
+	return filter;
+}
+
+static void reflection_filter_destroy(void *data)
+{
+	auto *filter = static_cast<reflection_filter_data *>(data);
+	if (!filter)
+		return;
+
+	obs_enter_graphics();
+	if (filter->effect)
+		gs_effect_destroy(filter->effect);
+	obs_leave_graphics();
+
+	delete filter;
+}
+
+static void reflection_filter_render(void *data, gs_effect_t *)
+{
+	auto *filter = static_cast<reflection_filter_data *>(data);
+	obs_source_t *target = obs_filter_get_target(filter->context);
+
+	if (!target || !filter->effect) {
+		obs_source_skip_video_filter(filter->context);
+		return;
+	}
+
+	const uint32_t width = obs_source_get_width(target);
+	const uint32_t height = obs_source_get_height(target);
+	if (!width || !height) {
+		obs_source_skip_video_filter(filter->context);
+		return;
+	}
+
+	if (!obs_source_process_filter_begin(filter->context, GS_RGBA,
+					     OBS_NO_DIRECT_RENDERING))
+		return;
+
+	gs_effect_set_int(filter->type, filter->reflection_mode);
+	gs_effect_set_float(filter->position, filter->reflection_position);
+	gs_effect_set_float(filter->opacity, filter->reflection_opacity);
+	gs_effect_set_float(filter->length, filter->reflection_length);
+	gs_effect_set_float(filter->fade_curve, filter->reflection_fade_curve);
+	gs_effect_set_float(filter->perspective, filter->surface_perspective);
+
+	obs_source_process_filter_end(filter->context, filter->effect, width, height);
+}
+
+static obs_properties_t *reflection_filter_properties(void *)
+{
+	obs_properties_t *properties = obs_properties_create();
+
+	obs_property_t *type = obs_properties_add_list(
+		properties, SETTING_TYPE, obs_module_text("ReflectionType"),
+		OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+	obs_property_list_add_int(type, obs_module_text("Simple"), 0);
+	obs_property_list_add_int(type, obs_module_text("Surface"), 1);
+
+	obs_properties_add_float_slider(properties, SETTING_POSITION,
+		obs_module_text("ReflectionPosition"), 0.0, 1.0, 0.005);
+	obs_properties_add_float_slider(properties, SETTING_OPACITY,
+		obs_module_text("ReflectionOpacity"), 0.0, 1.0, 0.01);
+	obs_properties_add_float_slider(properties, SETTING_LENGTH,
+		obs_module_text("ReflectionLength"), 0.01, 1.0, 0.01);
+	obs_properties_add_float_slider(properties, SETTING_FADE_CURVE,
+		obs_module_text("FadeCurve"), 0.1, 4.0, 0.05);
+	obs_properties_add_float_slider(properties, SETTING_PERSPECTIVE,
+		obs_module_text("SurfacePerspective"), 0.0, 2.0, 0.05);
+
+	return properties;
+}
+
+static void reflection_filter_defaults(obs_data_t *settings)
+{
+	obs_data_set_default_int(settings, SETTING_TYPE, 0);
+	obs_data_set_default_double(settings, SETTING_POSITION, 0.50);
+	obs_data_set_default_double(settings, SETTING_OPACITY, 0.45);
+	obs_data_set_default_double(settings, SETTING_LENGTH, 0.50);
+	obs_data_set_default_double(settings, SETTING_FADE_CURVE, 1.0);
+	obs_data_set_default_double(settings, SETTING_PERSPECTIVE, 0.35);
+}
+
+struct obs_source_info reflection_filter_info = {
+	.id = "obs_reflection_filter",
+	.type = OBS_SOURCE_TYPE_FILTER,
+	.output_flags = OBS_SOURCE_VIDEO,
+	.get_name = reflection_filter_name,
+	.create = reflection_filter_create,
+	.destroy = reflection_filter_destroy,
+	.update = reflection_filter_update,
+	.get_defaults = reflection_filter_defaults,
+	.get_properties = reflection_filter_properties,
+	.video_render = reflection_filter_render,
+};
