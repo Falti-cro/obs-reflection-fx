@@ -2,7 +2,6 @@ uniform texture2d image;
 uniform float4x4 ViewProj;
 
 uniform int reflection_type;
-uniform float reflection_position;
 uniform float reflection_opacity;
 uniform float reflection_length;
 uniform float fade_curve;
@@ -46,7 +45,7 @@ float4 PSReflection(VertInOut vert_in) : TARGET
 	if (reflection_type == 1)
 		source_distance *= 1.0 + surface_perspective * progress;
 
-	float source_y = reflection_position - source_distance;
+	float source_y = 1.0 - source_distance;
 	if (source_y >= 0.0 && source_y <= 1.0 && reflection_opacity > 0.0) {
 		float2 reflection_uv = float2(output_uv.x, source_y);
 		float4 reflection = image.Sample(linear_clamp, reflection_uv);
