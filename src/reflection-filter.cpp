@@ -18,6 +18,8 @@ enum class reflection_type : int {
 struct reflection_filter_data {
 	obs_source_t *context = nullptr;
 	gs_effect_t *effect = nullptr;
+	gs_texrender_t *source_texrender = nullptr;
+	gs_texrender_t *output_texrender = nullptr;
 
 	gs_eparam_t *image = nullptr;
 	gs_eparam_t *type = nullptr;
@@ -109,6 +111,10 @@ static void reflection_filter_destroy(void *data)
 		return;
 
 	obs_enter_graphics();
+	if (filter->source_texrender)
+		gs_texrender_destroy(filter->source_texrender);
+	if (filter->output_texrender)
+		gs_texrender_destroy(filter->output_texrender);
 	if (filter->effect)
 		gs_effect_destroy(filter->effect);
 	obs_leave_graphics();
@@ -136,10 +142,34 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	const uint32_t output_height = source_height +
 		static_cast<uint32_t>(std::ceil(source_height * filter->reflection_length));
 
-	if (!obs_source_process_filter_begin(filter->context, GS_RGBA,
-					     OBS_NO_DIRECT_RENDERING))
-		return;
+	if (!filter->source_texrender)
+		filter->source_texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+	if (!filter->output_texrender)
+		filter->output_texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
 
+	// First capture the source at its native dimensions. No scaling or
+	// enlargement is applied to the original image.
+	if (!gs_texrender_begin(filter->source_texrender, width, source_height)) {
+		obs_source_skip_video_filter(filter->context);
+		return;
+	}
+	gs_clear(GS_CLEAR_COLOR, nullptr, 0.0f, 0);
+	gs_ortho(0.0f, static_cast<float>(width), 0.0f,
+		 static_cast<float>(source_height), -100.0f, 100.0f);
+	obs_source_video_render(target);
+	gs_texrender_end(filter->source_texrender);
+
+	// Render the composite into a genuinely larger transparent texture.
+	if (!gs_texrender_begin(filter->output_texrender, width, output_height)) {
+		obs_source_skip_video_filter(filter->context);
+		return;
+	}
+	gs_clear(GS_CLEAR_COLOR, nullptr, 0.0f, 0);
+	gs_ortho(0.0f, static_cast<float>(width), 0.0f,
+		 static_cast<float>(output_height), -100.0f, 100.0f);
+
+	gs_effect_set_texture(filter->image,
+		gs_texrender_get_texture(filter->source_texrender));
 	gs_effect_set_int(filter->type, filter->reflection_mode);
 	gs_effect_set_float(filter->position, filter->reflection_position);
 	gs_effect_set_float(filter->opacity, filter->reflection_opacity);
@@ -149,7 +179,17 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	gs_effect_set_float(filter->source_height_ratio,
 		static_cast<float>(source_height) / static_cast<float>(output_height));
 
-	obs_source_process_filter_end(filter->context, filter->effect, width, output_height);
+	while (gs_effect_loop(filter->effect, "Draw"))
+		gs_draw_sprite(gs_texrender_get_texture(filter->source_texrender),
+			       0, width, output_height);
+	gs_texrender_end(filter->output_texrender);
+
+	// Present the enlarged result to OBS at its expanded dimensions.
+	gs_effect_set_texture(filter->image,
+		gs_texrender_get_texture(filter->output_texrender));
+	while (gs_effect_loop(filter->effect, "DrawOutput"))
+		gs_draw_sprite(gs_texrender_get_texture(filter->output_texrender),
+			       0, width, output_height);
 }
 
 static uint32_t reflection_filter_width(void *data)
