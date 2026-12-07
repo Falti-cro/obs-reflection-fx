@@ -179,15 +179,17 @@ static void reflection_filter_defaults(obs_data_t *settings)
 	obs_data_set_default_double(settings, SETTING_PERSPECTIVE, 0.35);
 }
 
-struct obs_source_info reflection_filter_info = {
-	.id = "obs_reflection_filter",
-	.type = OBS_SOURCE_TYPE_FILTER,
-	.output_flags = OBS_SOURCE_VIDEO,
-	.get_name = reflection_filter_name,
-	.create = reflection_filter_create,
-	.destroy = reflection_filter_destroy,
-	.update = reflection_filter_update,
-	.get_defaults = reflection_filter_defaults,
-	.get_properties = reflection_filter_properties,
-	.video_render = reflection_filter_render,
-};
+struct obs_source_info reflection_filter_info = [] {
+	obs_source_info info{};
+	info.id = "obs_reflection_filter";
+	info.type = OBS_SOURCE_TYPE_FILTER;
+	info.output_flags = OBS_SOURCE_VIDEO;
+	info.get_name = reflection_filter_name;
+	info.create = reflection_filter_create;
+	info.destroy = reflection_filter_destroy;
+	info.update = reflection_filter_update;
+	info.get_defaults = reflection_filter_defaults;
+	info.get_properties = reflection_filter_properties;
+	info.video_render = reflection_filter_render;
+	return info;
+}();
