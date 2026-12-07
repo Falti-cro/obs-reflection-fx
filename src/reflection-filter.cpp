@@ -26,6 +26,7 @@ struct reflection_filter_data {
 	gs_eparam_t *length = nullptr;
 	gs_eparam_t *fade_curve = nullptr;
 	gs_eparam_t *perspective = nullptr;
+	gs_eparam_t *source_height_ratio = nullptr;
 
 	int reflection_mode = static_cast<int>(reflection_type::Simple);
 	float reflection_position = 0.50f;
@@ -95,6 +96,7 @@ static void *reflection_filter_create(obs_data_t *settings, obs_source_t *source
 	filter->length = gs_effect_get_param_by_name(filter->effect, "reflection_length");
 	filter->fade_curve = gs_effect_get_param_by_name(filter->effect, "fade_curve");
 	filter->perspective = gs_effect_get_param_by_name(filter->effect, "surface_perspective");
+	filter->source_height_ratio = gs_effect_get_param_by_name(filter->effect, "source_height_ratio");
 
 	reflection_filter_update(filter, settings);
 	return filter;
@@ -124,12 +126,15 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 		return;
 	}
 
-	const uint32_t width = obs_source_get_width(target);
-	const uint32_t height = obs_source_get_height(target);
-	if (!width || !height) {
+	const uint32_t width = obs_source_get_base_width(target);
+	const uint32_t source_height = obs_source_get_base_height(target);
+	if (!width || !source_height) {
 		obs_source_skip_video_filter(filter->context);
 		return;
 	}
+
+	const uint32_t output_height = source_height +
+		static_cast<uint32_t>(std::ceil(source_height * filter->reflection_length));
 
 	if (!obs_source_process_filter_begin(filter->context, GS_RGBA,
 					     OBS_NO_DIRECT_RENDERING))
@@ -141,8 +146,29 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	gs_effect_set_float(filter->length, filter->reflection_length);
 	gs_effect_set_float(filter->fade_curve, filter->reflection_fade_curve);
 	gs_effect_set_float(filter->perspective, filter->surface_perspective);
+	gs_effect_set_float(filter->source_height_ratio,
+		static_cast<float>(source_height) / static_cast<float>(output_height));
 
-	obs_source_process_filter_end(filter->context, filter->effect, width, height);
+	obs_source_process_filter_end(filter->context, filter->effect, width, output_height);
+}
+
+static uint32_t reflection_filter_width(void *data)
+{
+	auto *filter = static_cast<reflection_filter_data *>(data);
+	obs_source_t *target = obs_filter_get_target(filter->context);
+	return target ? obs_source_get_base_width(target) : 0;
+}
+
+static uint32_t reflection_filter_height(void *data)
+{
+	auto *filter = static_cast<reflection_filter_data *>(data);
+	obs_source_t *target = obs_filter_get_target(filter->context);
+	if (!target)
+		return 0;
+
+	const uint32_t source_height = obs_source_get_base_height(target);
+	return source_height + static_cast<uint32_t>(
+		std::ceil(source_height * filter->reflection_length));
 }
 
 static obs_properties_t *reflection_filter_properties(void *)
@@ -191,5 +217,7 @@ struct obs_source_info reflection_filter_info = [] {
 	info.get_defaults = reflection_filter_defaults;
 	info.get_properties = reflection_filter_properties;
 	info.video_render = reflection_filter_render;
+	info.get_width = reflection_filter_width;
+	info.get_height = reflection_filter_height;
 	return info;
 }();
