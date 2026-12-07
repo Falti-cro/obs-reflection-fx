@@ -71,7 +71,7 @@ static void reflection_filter_update(void *data, obs_data_t *settings)
 
 	blog(LOG_INFO,
 	     "[Reflection] Settings updated: source='%s', mode=%d, position=%.3f, "
-	     "opacity=%.3f, length=%.3f (fraction of remaining area), "
+	     "opacity=%.3f, length=%.3f, "
 	     "fade_curve=%.3f, perspective=%.3f",
 	     filter->context ? obs_source_get_name(filter->context) : "(null)",
 	     filter->reflection_mode, filter->reflection_position,
@@ -196,19 +196,16 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 		return;
 	}
 
-	// Reflection Length is a fraction of the available image area below
-	// the mirror line, so every slider value remains effective at every position.
-	const float available_length = std::max(0.0f, 1.0f - filter->reflection_position);
-	const float effective_length = filter->reflection_length * available_length;
+	// Pass the slider value directly to the effect, as in the original implementation.
 
 	if (filter->render_count <= 5 || filter->render_count % 300 == 0) {
 		blog(LOG_INFO,
 		     "[Reflection] Render #%" PRIu64 ": source='%s', size=%ux%u, mode=%d, "
-		     "position=%.3f, length=%.3f, effective_length=%.3f, opacity=%.3f, "
+		     "position=%.3f, length=%.3f, opacity=%.3f, "
 		     "fade_curve=%.3f, perspective=%.3f",
 		     filter->render_count, obs_source_get_name(target), width, height,
 		     filter->reflection_mode, filter->reflection_position,
-		     filter->reflection_length, effective_length,
+		     filter->reflection_length,
 		     filter->reflection_opacity, filter->reflection_fade_curve,
 		     filter->surface_perspective);
 	}
@@ -226,7 +223,7 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	gs_effect_set_int(filter->type, filter->reflection_mode);
 	gs_effect_set_float(filter->position, filter->reflection_position);
 	gs_effect_set_float(filter->opacity, filter->reflection_opacity);
-	gs_effect_set_float(filter->length, effective_length);
+	gs_effect_set_float(filter->length, filter->reflection_length);
 	gs_effect_set_float(filter->fade_curve, filter->reflection_fade_curve);
 	gs_effect_set_float(filter->perspective, filter->surface_perspective);
 
