@@ -30,30 +30,68 @@ VertData VSDefault(VertData vert_in)
 
 float4 PSReflection(VertData frag_in) : TARGET
 {
-	float2 output_uv = frag_in.uv;
+	// Convert the expanded output coordinates back to the original source space.
+	// This lets the reflection occupy transparent pixels at the bottom of the
+	// original image as well as the additional height allocated by the filter.
+	float source_y = frag_in.uv.y / max(source_height_ratio, 0.0001);
+	float2 source_uv = float2(frag_in.uv.x, source_y);
+	float4 original = float4(0.0, 0.0, 0.0, 0.0);
 
-	// Keep the original image unchanged in the upper part of the enlarged source.
-	if (output_uv.y <= source_height_ratio) {
-		float2 source_uv = float2(output_uv.x, output_uv.y / source_height_ratio);
-		return image.Sample(linear_clamp, source_uv);
+	if (source_y <= 1.0)
+		original = image.Sample(linear_clamp, source_uv);
+
+	float reflection_distance = source_y - reflection_position;
+	float reflection_extent = max((1.0 - reflection_position) + reflection_length, 0.0001);
+
+	if (reflection_distance <= 0.0 ||
+	    reflection_distance > reflection_extent ||
+	    reflection_opacity <= 0.0)
+		return original;
+
+	float progress = saturate(reflection_distance / reflection_extent);
+	float source_distance = progress * reflection_length;
+	float reflected_y = reflection_position - source_distance;
+
+	if (reflection_type == 1)
+		reflected_y = reflection_position -
+			source_distance * (1.0 + surface_perspective * progress);
+
+	if (reflected_y < 0.0 || reflected_y > 1.0)
+		return original;
+
+	// Surface mode narrows the reflected image progressively towards its bottom,
+	// creating a visible perspective effect rather than only changing its height.
+	float reflected_x = frag_in.uv.x;
+	if (reflection_type == 1) {
+		float width_scale = 1.0 / (1.0 + surface_perspective * progress);
+		reflected_x = 0.5 + (frag_in.uv.x - 0.5) * width_scale;
+		if (reflected_x < 0.0 || reflected_x > 1.0)
+			return original;
 	}
 
-	// The added lower area contains only the reflected image.
-	float progress = saturate((output_uv.y - source_height_ratio) /
-				  max(1.0 - source_height_ratio, 0.0001));
-	float source_distance = progress * reflection_length;
-	if (reflection_type == 1)
-		source_distance *= 1.0 + surface_perspective * progress;
+	float4 reflection = image.Sample(
+		linear_clamp, float2(reflected_x, reflected_y));
 
-	float source_y = reflection_position - source_distance;
-	if (source_y < 0.0 || source_y > 1.0 || reflection_opacity <= 0.0)
-		return float4(0.0, 0.0, 0.0, 0.0);
-
-	float2 reflection_uv = float2(output_uv.x, source_y);
-	float4 reflection = image.Sample(linear_clamp, reflection_uv);
 	float fade = pow(saturate(1.0 - progress), fade_curve);
-	float alpha = reflection.a * reflection_opacity * fade;
-	return float4(reflection.rgb, alpha);
+	float reflection_alpha = saturate(
+		reflection.a * reflection_opacity * fade);
+
+	if (reflection_alpha <= 0.0)
+		return original;
+
+	// Straight-alpha "reflection over original" compositing. In particular,
+	// transparent pixels in the original source are filled by the reflection.
+	float output_alpha = reflection_alpha +
+		original.a * (1.0 - reflection_alpha);
+	float3 output_rgb = reflection.rgb * reflection_alpha +
+		original.rgb * original.a * (1.0 - reflection_alpha);
+
+	if (output_alpha > 0.0001)
+		output_rgb /= output_alpha;
+	else
+		output_rgb = float3(0.0, 0.0, 0.0);
+
+	return float4(output_rgb, output_alpha);
 }
 
 technique Draw
