@@ -58,6 +58,11 @@ float4 PSReflection(VertInOut vert_in) : TARGET
 	return result;
 }
 
+float4 PSOutput(VertInOut vert_in) : TARGET
+{
+	return image.Sample(linear_clamp, vert_in.uv);
+}
+
 technique Draw
 {
 	pass
@@ -65,11 +70,6 @@ technique Draw
 		vertex_shader = VSDefault(vert_in);
 		pixel_shader = PSReflection(vert_in);
 	}
-}
-
-float4 PSOutput(VertInOut vert_in) : TARGET
-{
-	return image.Sample(linear_clamp, vert_in.uv);
 }
 
 technique DrawOutput
