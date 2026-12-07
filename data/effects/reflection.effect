@@ -51,13 +51,11 @@ float4 PSReflection(VertData frag_in) : TARGET
 			float fade = pow(saturate(1.0 - progress), fade_curve);
 			float reflection_alpha = reflection_opacity * fade;
 
-			// Composite the reflected pixels behind the original source.
-			reflection.rgb *= reflection_alpha;
-			reflection.a *= reflection_alpha;
-
-			float behind_original = 1.0 - original.a;
-			result.rgb = original.rgb + reflection.rgb * behind_original;
-			result.a = original.a + reflection.a * behind_original;
+			// The reflection occupies the lower part of the source image.
+			// Blend it over that region even when the input image is fully opaque.
+			result.rgb = lerp(original.rgb, reflection.rgb,
+					  saturate(reflection_alpha));
+			result.a = original.a;
 		}
 	}
 

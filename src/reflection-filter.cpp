@@ -84,6 +84,9 @@ static void *reflection_filter_create(obs_data_t *settings, obs_source_t *source
 	auto *filter = new reflection_filter_data();
 	filter->context = source;
 
+	blog(LOG_INFO, "[Reflection] Source configurable=%s",
+	     obs_source_configurable(source) ? "true" : "false");
+
 	char *effect_path = obs_module_file("effects/reflection.effect");
 	char *error_string = nullptr;
 
@@ -230,15 +233,21 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	obs_source_process_filter_end(filter->context, filter->effect, width, height);
 }
 
-static obs_properties_t *reflection_filter_properties(void *)
+static obs_properties_t *reflection_filter_properties(void *data)
 {
 	obs_properties_t *properties = obs_properties_create();
+	if (!properties) {
+		blog(LOG_ERROR, "[Reflection] obs_properties_create returned NULL");
+		return nullptr;
+	}
 
 	obs_property_t *type = obs_properties_add_list(
 		properties, SETTING_TYPE, obs_module_text("ReflectionType"),
 		OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-	obs_property_list_add_int(type, obs_module_text("Simple"), 0);
-	obs_property_list_add_int(type, obs_module_text("Surface"), 1);
+	if (type) {
+		obs_property_list_add_int(type, obs_module_text("Simple"), 0);
+		obs_property_list_add_int(type, obs_module_text("Surface"), 1);
+	}
 
 	obs_properties_add_float_slider(properties, SETTING_POSITION,
 		obs_module_text("ReflectionPosition"), 0.0, 1.0, 0.005);
@@ -251,7 +260,24 @@ static obs_properties_t *reflection_filter_properties(void *)
 	obs_properties_add_float_slider(properties, SETTING_PERSPECTIVE,
 		obs_module_text("SurfacePerspective"), 0.0, 2.0, 0.05);
 
+	// Count the actual entries returned to OBS, not merely the calls made above.
+	size_t property_count = 0;
+	obs_property_t *property = obs_properties_first(properties);
+	while (property) {
+		++property_count;
+		if (!obs_property_next(&property))
+			break;
+	}
+
+	blog(LOG_INFO,
+	     "[Reflection] Properties callback: data=%p, list=%p, entries=%zu",
+	     data, static_cast<void *>(properties), property_count);
 	return properties;
+}
+
+static obs_properties_t *reflection_filter_properties2(void *data, void *)
+{
+	return reflection_filter_properties(data);
 }
 
 static void reflection_filter_defaults(obs_data_t *settings)
@@ -275,6 +301,7 @@ struct obs_source_info reflection_filter_info = [] {
 	info.update = reflection_filter_update;
 	info.get_defaults = reflection_filter_defaults;
 	info.get_properties = reflection_filter_properties;
+	info.get_properties2 = reflection_filter_properties2;
 	info.video_render = reflection_filter_render;
 	return info;
 }();
