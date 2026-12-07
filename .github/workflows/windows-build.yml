@@ -1,0 +1,107 @@
+name: Windows x64 build (OBS 28.1.2)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: obs28-reflection-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      PLUGIN_BUILD_VERSION: 0.0.1.${{ github.run_number }}.${{ github.run_attempt }}
+
+    steps:
+      - name: Checkout plugin
+        uses: actions/checkout@v5
+
+      # OBS 28.1.2 and its recursive submodules are immutable. Keep the
+      # complete checkout so later runs do not clone the SDK again.
+      - name: Restore OBS source checkout cache
+        id: obs-source-cache
+        uses: actions/cache@v5
+        with:
+          path: obs-sdk
+          key: obs28-source-28.1.2-windows-2022-v1
+
+      - name: Checkout OBS Studio 28.1.2
+        if: steps.obs-source-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: obsproject/obs-studio
+          ref: 28.1.2
+          path: obs-sdk
+          submodules: recursive
+
+      # The OBS build and its downloaded dependencies are the expensive part.
+      # This cache key intentionally changes only when we decide to refresh
+      # the pinned SDK/toolchain cache.
+      - name: Restore OBS SDK build and dependency cache
+        id: obs-sdk-cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            obs-sdk/build64
+            obs-build-dependencies
+          key: obs28-windows-2022-msvc-28.1.2-v1
+
+      - name: Build OBS 28.1.2 SDK
+        if: steps.obs-sdk-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        working-directory: obs-sdk
+        run: |
+          $PSNativeCommandArgumentPassing = "Legacy"
+          $env:CFLAGS = "/wd5286 /wd5287"
+          $env:CXXFLAGS = "/wd5286 /wd5287"
+          ./CI/build-windows.ps1 -BuildArch x64 -BuildConfiguration Release
+          cmake --install build64 --config Release
+
+      # Keep the plugin's own CMake build directory too. A changed plugin
+      # source restores the previous build tree and recompiles only what changed.
+      - name: Restore incremental plugin build cache
+        id: plugin-cache
+        uses: actions/cache@v5
+        with:
+          path: build-plugin
+          key: obs28-reflection-plugin-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
+          restore-keys: |
+            obs28-reflection-plugin-windows-x64-
+
+      - name: Configure plugin
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $pwd "obs-sdk"
+          cmake -S . -B build-plugin -A x64 -DOBS_SDK_ROOT="$sdk" -DPLUGIN_BUILD_VERSION="${{ env.PLUGIN_BUILD_VERSION }}"
+
+      - name: Build plugin
+        run: cmake --build build-plugin --config Release
+
+      - name: Stage complete OBS plugin package
+        shell: pwsh
+        run: |
+          $stage = Join-Path $pwd "stage"
+          cmake --install build-plugin --config Release --prefix $stage
+
+          $dll = Join-Path $stage "obs-plugins/64bit/obs-reflection-filter.dll"
+          $effect = Join-Path $stage "data/obs-plugins/obs-reflection-filter/effects/reflection.effect"
+          $locale = Join-Path $stage "data/obs-plugins/obs-reflection-filter/locale/en-US.ini"
+          if (!(Test-Path $dll)) { throw "Plugin DLL not found: $dll" }
+          if (!(Test-Path $effect)) { throw "Effect file not found: $effect" }
+          if (!(Test-Path $locale)) { throw "Locale file not found: $locale" }
+
+          Get-ChildItem $stage -Recurse -File | ForEach-Object {
+            Write-Host ($_.FullName.Substring($stage.Length + 1))
+          }
+
+      - name: Upload complete plugin package
+        uses: actions/upload-artifact@v6
+        with:
+          name: OBS-Reflection-Filter-OBS28-windows-x64-${{ env.PLUGIN_BUILD_VERSION }}
+          path: stage/**
+          if-no-files-found: error
