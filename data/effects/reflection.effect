@@ -69,6 +69,6 @@ technique Draw
 	pass
 	{
 		vertex_shader = VSDefault(vert_in);
-		pixel_shader = PSReflection(frag_in);
+		pixel_shader = PSReflection(vert_in);
 	}
 }
