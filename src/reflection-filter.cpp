@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cinttypes>
 
 #define SETTING_TYPE "reflection_type"
 #define SETTING_POSITION "reflection_position"
@@ -31,9 +32,13 @@ struct reflection_filter_data {
 	int reflection_mode = static_cast<int>(reflection_type::Simple);
 	float reflection_position = 0.68f;
 	float reflection_opacity = 0.45f;
+	// Normalized fraction of the image area available below the mirror line.
 	float reflection_length = 0.50f;
 	float reflection_fade_curve = 1.0f;
 	float surface_perspective = 0.35f;
+
+	uint64_t render_count = 0;
+	uint64_t skipped_render_count = 0;
 };
 
 static inline float clamp_float(double value, float minimum, float maximum)
@@ -63,6 +68,15 @@ static void reflection_filter_update(void *data, obs_data_t *settings)
 		obs_data_get_double(settings, SETTING_FADE_CURVE), 0.1f, 4.0f);
 	filter->surface_perspective = clamp_float(
 		obs_data_get_double(settings, SETTING_PERSPECTIVE), 0.0f, 2.0f);
+
+	blog(LOG_INFO,
+	     "[Reflection] Settings updated: source='%s', mode=%d, position=%.3f, "
+	     "opacity=%.3f, length=%.3f (fraction of remaining area), "
+	     "fade_curve=%.3f, perspective=%.3f",
+	     filter->context ? obs_source_get_name(filter->context) : "(null)",
+	     filter->reflection_mode, filter->reflection_position,
+	     filter->reflection_opacity, filter->reflection_length,
+	     filter->reflection_fade_curve, filter->surface_perspective);
 }
 
 static void *reflection_filter_create(obs_data_t *settings, obs_source_t *source)
@@ -73,6 +87,10 @@ static void *reflection_filter_create(obs_data_t *settings, obs_source_t *source
 	char *effect_path = obs_module_file("effects/reflection.effect");
 	char *error_string = nullptr;
 
+	blog(LOG_INFO, "[Reflection] Creating filter instance: source='%s', effect='%s'",
+	     source ? obs_source_get_name(source) : "(null)",
+	     effect_path ? effect_path : "(null)");
+
 	obs_enter_graphics();
 	filter->effect = gs_effect_create_from_file(effect_path, &error_string);
 	obs_leave_graphics();
@@ -80,7 +98,7 @@ static void *reflection_filter_create(obs_data_t *settings, obs_source_t *source
 	bfree(effect_path);
 
 	if (!filter->effect) {
-		blog(LOG_ERROR, "[OBS-Reflection-Filter] Could not load reflection.effect: %s",
+		blog(LOG_ERROR, "[Reflection] Could not load reflection.effect: %s",
 		     error_string ? error_string : "unknown error");
 		bfree(error_string);
 		delete filter;
@@ -100,8 +118,18 @@ static void *reflection_filter_create(obs_data_t *settings, obs_source_t *source
 		filter->opacity && filter->length && filter->fade_curve &&
 		filter->perspective;
 
+	blog(filter->params_valid ? LOG_INFO : LOG_ERROR,
+	     "[Reflection] Effect parameters: image=%s type=%s position=%s opacity=%s "
+	     "length=%s fade_curve=%s perspective=%s",
+	     filter->image ? "OK" : "MISSING",
+	     filter->type ? "OK" : "MISSING",
+	     filter->position ? "OK" : "MISSING",
+	     filter->opacity ? "OK" : "MISSING",
+	     filter->length ? "OK" : "MISSING",
+	     filter->fade_curve ? "OK" : "MISSING",
+	     filter->perspective ? "OK" : "MISSING");
+
 	if (!filter->params_valid) {
-		blog(LOG_ERROR, "[OBS-Reflection-Filter] Required effect parameter missing");
 		obs_enter_graphics();
 		gs_effect_destroy(filter->effect);
 		obs_leave_graphics();
@@ -110,6 +138,8 @@ static void *reflection_filter_create(obs_data_t *settings, obs_source_t *source
 	}
 
 	reflection_filter_update(filter, settings);
+	blog(LOG_INFO, "[Reflection] Filter instance ready: source='%s'",
+	     obs_source_get_name(source));
 	return filter;
 }
 
@@ -118,6 +148,12 @@ static void reflection_filter_destroy(void *data)
 	auto *filter = static_cast<reflection_filter_data *>(data);
 	if (!filter)
 		return;
+
+	blog(LOG_INFO,
+	     "[Reflection] Destroying filter: source='%s', rendered_frames=%" PRIu64
+	     ", skipped_frames=%" PRIu64,
+	     filter->context ? obs_source_get_name(filter->context) : "(null)",
+	     filter->render_count, filter->skipped_render_count);
 
 	obs_enter_graphics();
 	if (filter->effect)
@@ -130,14 +166,21 @@ static void reflection_filter_destroy(void *data)
 static void reflection_filter_render(void *data, gs_effect_t *)
 {
 	auto *filter = static_cast<reflection_filter_data *>(data);
+	++filter->render_count;
 
 	if (!filter->effect || !filter->params_valid) {
+		++filter->skipped_render_count;
+		if (filter->skipped_render_count <= 5)
+			blog(LOG_WARNING, "[Reflection] Render skipped: effect or parameters invalid");
 		obs_source_skip_video_filter(filter->context);
 		return;
 	}
 
 	obs_source_t *target = obs_filter_get_target(filter->context);
 	if (!target) {
+		++filter->skipped_render_count;
+		if (filter->skipped_render_count <= 5)
+			blog(LOG_WARNING, "[Reflection] Render skipped: filter has no target");
 		obs_source_skip_video_filter(filter->context);
 		return;
 	}
@@ -145,20 +188,45 @@ static void reflection_filter_render(void *data, gs_effect_t *)
 	const uint32_t width = obs_source_get_width(target);
 	const uint32_t height = obs_source_get_height(target);
 	if (!width || !height) {
+		++filter->skipped_render_count;
+		if (filter->skipped_render_count <= 5)
+			blog(LOG_WARNING, "[Reflection] Render skipped: invalid target dimensions %ux%u",
+			     width, height);
 		obs_source_skip_video_filter(filter->context);
 		return;
 	}
 
-	// Keep the original OBS filter pipeline: the reflection is composited
-	// directly into the source image at its native dimensions.
+	// Reflection Length is a fraction of the available image area below
+	// the mirror line, so every slider value remains effective at every position.
+	const float available_length = std::max(0.0f, 1.0f - filter->reflection_position);
+	const float effective_length = filter->reflection_length * available_length;
+
+	if (filter->render_count <= 5 || filter->render_count % 300 == 0) {
+		blog(LOG_INFO,
+		     "[Reflection] Render #%" PRIu64 ": source='%s', size=%ux%u, mode=%d, "
+		     "position=%.3f, length=%.3f, effective_length=%.3f, opacity=%.3f, "
+		     "fade_curve=%.3f, perspective=%.3f",
+		     filter->render_count, obs_source_get_name(target), width, height,
+		     filter->reflection_mode, filter->reflection_position,
+		     filter->reflection_length, effective_length,
+		     filter->reflection_opacity, filter->reflection_fade_curve,
+		     filter->surface_perspective);
+	}
+
+	// Keep the original OBS filter pipeline: reflection is composited directly
+	// into the source image at its native dimensions.
 	if (!obs_source_process_filter_begin(filter->context, GS_RGBA,
-					     OBS_NO_DIRECT_RENDERING))
+					     OBS_NO_DIRECT_RENDERING)) {
+		++filter->skipped_render_count;
+		if (filter->skipped_render_count <= 5)
+			blog(LOG_WARNING, "[Reflection] obs_source_process_filter_begin failed");
 		return;
+	}
 
 	gs_effect_set_int(filter->type, filter->reflection_mode);
 	gs_effect_set_float(filter->position, filter->reflection_position);
 	gs_effect_set_float(filter->opacity, filter->reflection_opacity);
-	gs_effect_set_float(filter->length, filter->reflection_length);
+	gs_effect_set_float(filter->length, effective_length);
 	gs_effect_set_float(filter->fade_curve, filter->reflection_fade_curve);
 	gs_effect_set_float(filter->perspective, filter->surface_perspective);
 
