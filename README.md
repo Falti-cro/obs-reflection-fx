@@ -1,27 +1,22 @@
-# OBS Reflection Filter
+# FadeReflex
 
-A GPU-based OBS Studio filter that creates reflections of the source image while preserving its alpha channel.
+A GPU-based OBS Studio filter that creates a smooth, fading reflection beneath a video source while preserving its alpha channel.
 
 ## Requirements
 
 - OBS Studio **28.1.2** or newer
 - Windows x64 build (initial CI target)
 
-## Reflection modes
-
-- **Simple** — vertically mirrors the image across a configurable horizontal mirror position.
-- **Surface** — mirrors the image with an adjustable perspective compression.
-
-Transparent source pixels remain transparent. The reflection is composited behind the original source.
-
 ## Controls
 
-- Reflection Type
-- Mirror Position
-- Reflection Opacity
-- Reflection Length
-- Fade Curve
-- Surface Perspective
+- **Mirror Position** — places the reflection's horizontal mirror line. Range: 0.000–1.200, step: 0.001.
+- **Reflection Opacity** — controls the maximum opacity of the reflection.
+- **Reflection Length** — controls the available reflection length.
+- **Fade Curve** — controls how quickly the reflection fades out.
+
+The filter uses one reflection mode. There is no mode selector or perspective adjustment.
+
+Transparent source pixels remain transparent. The reflection is composited behind the original source.
 
 ## Important canvas behavior
 
@@ -45,4 +40,4 @@ cmake --build build-plugin --config Release
 
 ## Version
 
-0.0.1 — initial implementation.
+0.0.1 — initial FadeReflex implementation.

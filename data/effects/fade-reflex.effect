@@ -1,12 +1,10 @@
 uniform texture2d image;
 uniform float4x4 ViewProj;
 
-uniform int reflection_type;
 uniform float reflection_position;
 uniform float reflection_opacity;
 uniform float reflection_length;
 uniform float fade_curve;
-uniform float surface_perspective;
 uniform float source_height_ratio;
 
 sampler_state linear_clamp {
@@ -30,9 +28,6 @@ VertData VSDefault(VertData vert_in)
 
 float4 PSReflection(VertData frag_in) : TARGET
 {
-	// Convert the expanded output coordinates back to the original source space.
-	// This lets the reflection occupy transparent pixels at the bottom of the
-	// original image as well as the additional height allocated by the filter.
 	float source_y = frag_in.uv.y / max(source_height_ratio, 0.0001);
 	float2 source_uv = float2(frag_in.uv.x, source_y);
 	float4 original = float4(0.0, 0.0, 0.0, 0.0);
@@ -52,25 +47,11 @@ float4 PSReflection(VertData frag_in) : TARGET
 	float source_distance = progress * reflection_length;
 	float reflected_y = reflection_position - source_distance;
 
-	if (reflection_type == 1)
-		reflected_y = reflection_position -
-			source_distance * (1.0 + surface_perspective * progress);
-
 	if (reflected_y < 0.0 || reflected_y > 1.0)
 		return original;
 
-	// Surface mode narrows the reflected image progressively towards its bottom,
-	// creating a visible perspective effect rather than only changing its height.
-	float reflected_x = frag_in.uv.x;
-	if (reflection_type == 1) {
-		float width_scale = 1.0 / (1.0 + surface_perspective * progress);
-		reflected_x = 0.5 + (frag_in.uv.x - 0.5) * width_scale;
-		if (reflected_x < 0.0 || reflected_x > 1.0)
-			return original;
-	}
-
 	float4 reflection = image.Sample(
-		linear_clamp, float2(reflected_x, reflected_y));
+		linear_clamp, float2(frag_in.uv.x, reflected_y));
 
 	float fade = pow(saturate(1.0 - progress), fade_curve);
 	float reflection_alpha = saturate(
@@ -79,8 +60,6 @@ float4 PSReflection(VertData frag_in) : TARGET
 	if (reflection_alpha <= 0.0)
 		return original;
 
-	// Straight-alpha "reflection over original" compositing. In particular,
-	// transparent pixels in the original source are filled by the reflection.
 	float output_alpha = reflection_alpha +
 		original.a * (1.0 - reflection_alpha);
 	float3 output_rgb = reflection.rgb * reflection_alpha +

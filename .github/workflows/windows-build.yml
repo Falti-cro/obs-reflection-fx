@@ -1,4 +1,4 @@
-name: Windows x64 build (OBS 28.1.2)
+name: FadeReflex Windows x64 build (OBS 28.1.2)
 
 on:
   push:
@@ -17,8 +17,6 @@ jobs:
       - name: Checkout plugin
         uses: actions/checkout@v5
 
-      # Match the OBS-SVG-Image pipeline: restore and save the immutable
-      # OBS source checkout independently, immediately after a cache miss.
       - name: Restore OBS 28 source checkout
         id: obs-source-cache
         uses: actions/cache/restore@v5
@@ -42,8 +40,6 @@ jobs:
           path: obs-sdk
           key: obs28-source-28.1.2-windows-2022-v1
 
-      # Keep the expensive SDK build tree and downloaded/prepared Windows
-      # dependencies in a separate cache, reusable across plugin revisions.
       - name: Restore OBS SDK build and Windows dependencies
         id: obs-sdk-cache
         uses: actions/cache/restore@v5
@@ -75,16 +71,14 @@ jobs:
             obs-build-dependencies
           key: obs28-windows-2022-msvc-sdk-v1
 
-      # Restore the previous plugin CMake build tree. On a source change,
-      # restore-keys gives us the previous tree and CMake rebuilds changed files.
       - name: Restore incremental plugin build cache
         id: plugin-cache
         uses: actions/cache/restore@v5
         with:
           path: build-plugin
-          key: obs28-reflection-plugin-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
+          key: obs28-fade-reflex-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
           restore-keys: |
-            obs28-reflection-plugin-windows-x64-
+            obs28-fade-reflex-windows-x64-
 
       - name: Configure plugin
         shell: pwsh
@@ -100,7 +94,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: build-plugin
-          key: obs28-reflection-plugin-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
+          key: obs28-fade-reflex-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
 
       - name: Stage complete OBS plugin package
         shell: pwsh
@@ -108,9 +102,9 @@ jobs:
           $stage = Join-Path $pwd "stage"
           cmake --install build-plugin --config Release --prefix $stage
 
-          $dll = Join-Path $stage "obs-plugins/64bit/obs-reflection-filter.dll"
-          $effect = Join-Path $stage "data/obs-plugins/obs-reflection-filter/effects/reflection.effect"
-          $locale = Join-Path $stage "data/obs-plugins/obs-reflection-filter/locale/en-US.ini"
+          $dll = Join-Path $stage "obs-plugins/64bit/fade-reflex.dll"
+          $effect = Join-Path $stage "data/obs-plugins/fade-reflex/effects/fade-reflex.effect"
+          $locale = Join-Path $stage "data/obs-plugins/fade-reflex/locale/en-US.ini"
           if (!(Test-Path $dll)) { throw "Plugin DLL not found: $dll" }
           if (!(Test-Path $effect)) { throw "Effect file not found: $effect" }
           if (!(Test-Path $locale)) { throw "Locale file not found: $locale" }
@@ -134,6 +128,6 @@ jobs:
       - name: Upload setup.exe
         uses: actions/upload-artifact@v6
         with:
-          name: OBS-Reflection-Filter-Setup-${{ env.PLUGIN_BUILD_VERSION }}
-          path: installer-output/OBS-Reflection-Filter-Setup-${{ env.PLUGIN_BUILD_VERSION }}.exe
+          name: FadeReflex-Setup-${{ env.PLUGIN_BUILD_VERSION }}
+          path: installer-output/FadeReflex-Setup-${{ env.PLUGIN_BUILD_VERSION }}.exe
           if-no-files-found: error

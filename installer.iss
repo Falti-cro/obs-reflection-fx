@@ -1,4 +1,4 @@
-#define MyAppName "OBS Reflection Filter"
+#define MyAppName "FadeReflex"
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.1"
 #endif
@@ -9,7 +9,6 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher=Falti-cro
 AppPublisherURL=https://github.com/Falti-cro/OBS-Reflection-Filter
-; Detect the registered OBS installation, but let the user confirm/change it.
 DefaultDirName={code:GetOBSDir}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -20,7 +19,7 @@ ArchitecturesInstallIn64BitMode=x64
 WizardStyle=modern
 Uninstallable=yes
 OutputDir=installer-output
-OutputBaseFilename=OBS-Reflection-Filter-Setup-{#MyAppVersion}
+OutputBaseFilename=FadeReflex-Setup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 SetupLogging=yes
@@ -28,9 +27,9 @@ SetupLogging=yes
 [Files]
 Source: "stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-; Remove only the plugin files from the incorrectly nested path created by
-; earlier installer versions. Do not remove any other OBS files.
 [InstallDelete]
+Type: files; Name: "{app}\obs-plugins\64bit\obs-reflection-filter.dll"
+Type: filesandordirs; Name: "{app}\data\obs-plugins\obs-reflection-filter"
 Type: filesandordirs; Name: "{app}\obs-studio\data\obs-plugins\obs-reflection-filter"
 
 [Code]

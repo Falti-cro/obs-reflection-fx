@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(obs-reflection-filter LANGUAGES CXX)
+project(fade-reflex LANGUAGES CXX)
 
 set(PLUGIN_BUILD_VERSION "0.0.1-dev" CACHE STRING "Unique plugin build version")
 
@@ -29,30 +29,30 @@ if(NOT OBS_LIBOBS_LIBRARY)
   message(FATAL_ERROR "Could not locate OBS 28 obs.lib under ${OBS_SDK_ROOT}/build64")
 endif()
 
-add_library(obs-reflection-filter MODULE
+add_library(fade-reflex MODULE
   src/plugin-main.cpp
   src/reflection-filter.cpp)
 
-target_include_directories(obs-reflection-filter PRIVATE
+target_include_directories(fade-reflex PRIVATE
   "${OBS_SOURCE_INCLUDE_DIR}"
   "${OBS_GENERATED_INCLUDE_DIR}"
   "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
-target_link_libraries(obs-reflection-filter PRIVATE "${OBS_LIBOBS_LIBRARY}")
+target_link_libraries(fade-reflex PRIVATE "${OBS_LIBOBS_LIBRARY}")
 
-target_compile_definitions(obs-reflection-filter PRIVATE
+target_compile_definitions(fade-reflex PRIVATE
   WIN32_LEAN_AND_MEAN
   NOMINMAX
   PLUGIN_BUILD_VERSION="${PLUGIN_BUILD_VERSION}")
 
-set_target_properties(obs-reflection-filter PROPERTIES
+set_target_properties(fade-reflex PROPERTIES
   PREFIX ""
-  OUTPUT_NAME "obs-reflection-filter"
+  OUTPUT_NAME "fade-reflex"
   SUFFIX ".dll")
 
-install(TARGETS obs-reflection-filter
+install(TARGETS fade-reflex
   RUNTIME DESTINATION "obs-plugins/64bit"
   LIBRARY DESTINATION "obs-plugins/64bit")
 
 install(DIRECTORY data/
-  DESTINATION "data/obs-plugins/obs-reflection-filter")
+  DESTINATION "data/obs-plugins/fade-reflex")
