@@ -13,9 +13,9 @@ MODULE_EXPORT const char *obs_module_description(void)
 bool obs_module_load(void)
 {
 #ifdef PLUGIN_BUILD_VERSION
-	blog(LOG_INFO, "[FadeReflex] loaded version %s", PLUGIN_BUILD_VERSION);
+	blog(LOG_INFO, "[ImageReflection] loaded version %s", PLUGIN_BUILD_VERSION);
 #else
-	blog(LOG_INFO, "[FadeReflex] loaded version unknown");
+	blog(LOG_INFO, "[ImageReflection] loaded version unknown");
 #endif
 	obs_register_source(&fade_reflex_filter_info);
 	return true;
