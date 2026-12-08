@@ -103,7 +103,7 @@ jobs:
           cmake --install build-plugin --config Release --prefix $stage
 
           $dll = Join-Path $stage "obs-plugins/64bit/fade-reflex.dll"
-          $effect = Join-Path $stage "data/obs-plugins/fade-reflex/effects/fade-reflex.effect"
+          $effect = Join-Path $stage "data/obs-plugins/fade-reflex/effects/image-reflection.effect"
           $locale = Join-Path $stage "data/obs-plugins/fade-reflex/locale/en-US.ini"
           if (!(Test-Path $dll)) { throw "Plugin DLL not found: $dll" }
           if (!(Test-Path $effect)) { throw "Effect file not found: $effect" }
