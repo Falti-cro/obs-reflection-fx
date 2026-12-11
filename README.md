@@ -20,12 +20,13 @@ This filter adds a reflection below the source; it does not modify the source ed
 
 ## Installation
 
-Download the latest installer from [GitHub Releases](https://github.com/Falti-cro/obs-reflection-fx/releases):
+Download either package from [GitHub Releases](https://github.com/Falti-cro/obs-reflection-fx/releases):
 
-**Reflection-FX-Setup-vX.Y.Z.exe**
+- **OBS-Reflection-FX-vX.Y.Z.zip** — portable plugin files
+- **Reflection-FX-Setup-vX.Y.Z.exe** — Windows installer
 
 Close OBS Studio before installing, then restart OBS.
 
 ## Build
 
-The project uses CMake and the OBS Studio plugin API. GitHub Actions builds the Windows x64 installer. Tagged versions (vX.Y.Z) are published as GitHub Releases.
+The project uses CMake and the OBS Studio plugin API. GitHub Actions builds both the Windows x64 ZIP package and installer. Tagged versions (vX.Y.Z) are published as GitHub Releases.
