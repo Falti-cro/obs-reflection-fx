@@ -11,7 +11,7 @@ An OBS Studio filter that creates a mirrored reflection beneath the filtered sou
 
 The original source remains visible above the reflection. The filter outputs additional vertical space for the reflection; the output height therefore depends on the configured reflection length.
 
-This is a reflection filter. It does not add edge fades to the source.
+This filter adds a reflection below the source; it does not modify the source edges.
 
 ## Requirements
 
