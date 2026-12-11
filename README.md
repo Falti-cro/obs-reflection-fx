@@ -1,29 +1,31 @@
 # Reflection FX
 
-A GPU-based OBS Studio filter that creates a smooth, fading reflection beneath a video source while preserving its alpha channel.
-
-## Requirements
-
-- OBS Studio 28.1.2 or newer
-- Windows x64
+An OBS Studio filter that creates a mirrored reflection beneath the filtered source.
 
 ## Controls
 
-- **Mirror Position** — places the reflection's horizontal mirror line. Range: 0.000–1.200, step: 0.001.
-- **Reflection Opacity** — controls the maximum opacity of the reflection.
-- **Reflection Length** — controls the available reflection length.
-- **Fade Curve** — controls how quickly the reflection fades out.
+- **Mirror Position** sets where the reflection begins relative to the source.
+- **Reflection Opacity** controls its maximum opacity.
+- **Reflection Length** controls the reflection's height.
+- **Reflection Curve** controls how the reflection's opacity falls off.
 
-The filter uses one reflection mode. There is no mode selector or perspective adjustment. Transparent source pixels remain transparent. The reflection is composited behind the original source.
+The original source remains visible above the reflection. The filter outputs additional vertical space for the reflection; the output height therefore depends on the configured reflection length.
 
-## Important canvas behavior
+This is a reflection filter. It does not add edge fades to the source.
 
-An OBS filter preserves the dimensions of its input source. It cannot extend the source bounds. Place the object in the upper part of a source canvas and leave transparent pixels below it for the reflection. The filter uses that transparent area; it does not create a new canvas or add an opaque background. A fully opaque background that is part of the source image is part of the reflected image as well.
+## Requirements
+
+- OBS Studio 28.1.2
+- Windows x64
 
 ## Installation
 
-Open the [GitHub Releases](https://github.com/Falti-cro/OBS-Reflection-Filter/releases) page and download the latest **Reflection-FX-Setup-vX.Y.Z.exe** installer. Close OBS Studio, run the installer, and restart OBS Studio.
+Download the latest installer from [GitHub Releases](https://github.com/Falti-cro/obs-reflection-fx/releases):
 
-## Build and versioning
+**Reflection-FX-Setup-vX.Y.Z.exe**
 
-GitHub Actions builds against OBS Studio 28.1.2 and uploads a versioned installer artifact. Tagged versions (vX.Y.Z) are published as GitHub Releases with the installer attached. Development builds use 0.2.0-dev; official releases use an explicit semantic version independent of the Actions run number.
+Close OBS Studio before installing, then restart OBS.
+
+## Build
+
+The project uses CMake and the OBS Studio plugin API. GitHub Actions builds the Windows x64 installer. Tagged versions (vX.Y.Z) are published as GitHub Releases.
