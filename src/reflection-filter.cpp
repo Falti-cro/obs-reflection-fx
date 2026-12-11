@@ -34,7 +34,7 @@ static inline float clamp_float(double value, float minimum, float maximum)
 
 static const char *fade_reflex_filter_name(void *)
 {
-	return obs_module_text("ImageReflectionFilter");
+	return "Reflection FX";
 }
 
 static void fade_reflex_filter_update(void *data, obs_data_t *settings)
