@@ -1,7 +1,7 @@
 #include <obs-module.h>
 
 OBS_DECLARE_MODULE()
-OBS_MODULE_USE_DEFAULT_LOCALE("fade-reflex", "en-US")
+OBS_MODULE_USE_DEFAULT_LOCALE("obs-reflection-fx", "en-US")
 
 extern struct obs_source_info fade_reflex_filter_info;
 
