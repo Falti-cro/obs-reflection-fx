@@ -109,9 +109,9 @@ jobs:
           $stage = Join-Path $pwd "stage"
           cmake --install build-plugin --config Release --prefix $stage
 
-          $dll = Join-Path $stage "obs-plugins/64bit/Reflection-FX.dll"
-          $effect = Join-Path $stage "data/obs-plugins/Reflection-FX/effects/image-reflection.effect"
-          $locale = Join-Path $stage "data/obs-plugins/Reflection-FX/locale/en-US.ini"
+          $dll = Join-Path $stage "obs-plugins/64bit/fade-reflex.dll"
+          $effect = Join-Path $stage "data/obs-plugins/fade-reflex/effects/image-reflection.effect"
+          $locale = Join-Path $stage "data/obs-plugins/fade-reflex/locale/en-US.ini"
           if (!(Test-Path $dll)) { throw "Plugin DLL not found: $dll" }
           if (!(Test-Path $effect)) { throw "Effect file not found: $effect" }
           if (!(Test-Path $locale)) { throw "Locale file not found: $locale" }
@@ -226,9 +226,9 @@ jobs:
           $stage = Join-Path $pwd "stage"
           cmake --install build-plugin --config Release --prefix $stage
 
-          $dll = Join-Path $stage "obs-plugins/64bit/Reflection-FX.dll"
-          $effect = Join-Path $stage "data/obs-plugins/Reflection-FX/effects/image-reflection.effect"
-          $locale = Join-Path $stage "data/obs-plugins/Reflection-FX/locale/en-US.ini"
+          $dll = Join-Path $stage "obs-plugins/64bit/fade-reflex.dll"
+          $effect = Join-Path $stage "data/obs-plugins/fade-reflex/effects/image-reflection.effect"
+          $locale = Join-Path $stage "data/obs-plugins/fade-reflex/locale/en-US.ini"
           if (!(Test-Path $dll)) { throw "Plugin DLL not found: $dll" }
           if (!(Test-Path $effect)) { throw "Effect file not found: $effect" }
           if (!(Test-Path $locale)) { throw "Locale file not found: $locale" }
