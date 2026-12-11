@@ -26,6 +26,7 @@ jobs:
     steps:
       - name: Checkout plugin
         uses: actions/checkout@v5
+
       - name: Set product version
         shell: pwsh
         run: |
@@ -93,14 +94,16 @@ jobs:
             obs-build-dependencies
           key: obs28-windows-2022-msvc-sdk-v1
 
+      # A new cache namespace prevents restoring CMakeCache.txt from the
+      # former OBS-Reflection-Filter checkout path.
       - name: Restore incremental plugin build cache
         id: plugin-cache
         uses: actions/cache/restore@v5
         with:
           path: build-plugin
-          key: obs28-fade-reflex-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
+          key: obs28-reflection-fx-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
           restore-keys: |
-            obs28-fade-reflex-windows-x64-
+            obs28-reflection-fx-windows-x64-
 
       - name: Configure plugin
         shell: pwsh
@@ -116,7 +119,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: build-plugin
-          key: obs28-fade-reflex-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
+          key: obs28-reflection-fx-windows-x64-${{ hashFiles('CMakeLists.txt', 'src/**', 'data/**') }}
 
       - name: Stage complete OBS plugin package
         shell: pwsh
@@ -124,9 +127,9 @@ jobs:
           $stage = Join-Path $pwd "stage"
           cmake --install build-plugin --config Release --prefix $stage
 
-          $dll = Join-Path $stage "obs-plugins/64bit/fade-reflex.dll"
-          $effect = Join-Path $stage "data/obs-plugins/fade-reflex/effects/image-reflection.effect"
-          $locale = Join-Path $stage "data/obs-plugins/fade-reflex/locale/en-US.ini"
+          $dll = Join-Path $stage "obs-plugins/64bit/obs-reflection-fx.dll"
+          $effect = Join-Path $stage "data/obs-plugins/obs-reflection-fx/effects/image-reflection.effect"
+          $locale = Join-Path $stage "data/obs-plugins/obs-reflection-fx/locale/en-US.ini"
           if (!(Test-Path $dll)) { throw "Plugin DLL not found: $dll" }
           if (!(Test-Path $effect)) { throw "Effect file not found: $effect" }
           if (!(Test-Path $locale)) { throw "Locale file not found: $locale" }
@@ -134,6 +137,13 @@ jobs:
           Get-ChildItem $stage -Recurse -File | ForEach-Object {
             Write-Host ($_.FullName.Substring($stage.Length + 1))
           }
+
+      - name: Create plugin ZIP
+        shell: pwsh
+        run: |
+          $zip = "OBS-Reflection-FX-v${{ env.PLUGIN_BUILD_VERSION }}.zip"
+          Compress-Archive -Path "stage/*" -DestinationPath $zip -Force
+          if (!(Test-Path $zip)) { throw "ZIP package was not created: $zip" }
 
       - name: Install Inno Setup
         shell: pwsh
@@ -146,6 +156,13 @@ jobs:
           if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
           & $iscc "/DPluginVersion=${{ env.PLUGIN_BUILD_VERSION }}" installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+
+      - name: Upload ZIP package
+        uses: actions/upload-artifact@v6
+        with:
+          name: OBS-Reflection-FX-v${{ env.PLUGIN_BUILD_VERSION }}
+          path: OBS-Reflection-FX-v${{ env.PLUGIN_BUILD_VERSION }}.zip
+          if-no-files-found: error
 
       - name: Upload setup.exe
         uses: actions/upload-artifact@v6
@@ -162,4 +179,6 @@ jobs:
           generate_release_notes: true
           tag_name: v${{ env.PLUGIN_BUILD_VERSION }}
           target_commitish: ${{ github.sha }}
-          files: installer-output/Reflection-FX-Setup-v${{ env.PLUGIN_BUILD_VERSION }}.exe
+          files: |
+            OBS-Reflection-FX-v${{ env.PLUGIN_BUILD_VERSION }}.zip
+            installer-output/Reflection-FX-Setup-v${{ env.PLUGIN_BUILD_VERSION }}.exe
