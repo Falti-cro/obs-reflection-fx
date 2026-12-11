@@ -1,8 +1,8 @@
 {
-  "name": "reflection-fx",
+  "name": "obs-reflection-fx",
   "displayName": "Reflection FX",
   "version": "0.2.0",
   "author": "Falti-cro",
-  "website": "https://github.com/Falti-cro/OBS-Reflection-Filter",
+  "website": "https://github.com/Falti-cro/obs-reflection-fx",
   "email": ""
 }
